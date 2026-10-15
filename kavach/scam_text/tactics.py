@@ -148,6 +148,19 @@ def evaluate(df: pd.DataFrame) -> dict:
     }
 
 
+def early_warning_curve(df: pd.DataFrame, fractions=(0.25, 0.5, 0.75, 1.0)) -> dict[str, float]:
+    """Scam-detection F1 when only the first part of each call transcript is available."""
+    X, Y, y, groups = df["text"], to_matrix(df["tactics"]), df["label"].to_numpy(), df["template_id"]
+    preds = {f: np.zeros_like(y) for f in fractions}
+    for train_idx, test_idx in GroupKFold(5).split(X, Y, groups):
+        tagger = build_tagger().fit(X.iloc[train_idx], Y[train_idx])
+        scorer = LogisticRegression(class_weight="balanced").fit(tagger.predict_proba(X.iloc[train_idx]), y[train_idx])
+        for f in fractions:
+            cut = [" ".join(t.split()[: max(1, int(len(t.split()) * f))]) for t in X.iloc[test_idx]]
+            preds[f][test_idx] = scorer.predict(tagger.predict_proba(cut))
+    return {f"first {int(f * 100)}%": round(f1_score(y, preds[f]), 3) for f in fractions}
+
+
 def train_and_save(df: pd.DataFrame, oof_probs: np.ndarray) -> TacticTagger:
     tagger = build_tagger().fit(df["text"], to_matrix(df["tactics"]))
     scorer = LogisticRegression(class_weight="balanced").fit(oof_probs, df["label"].to_numpy())
