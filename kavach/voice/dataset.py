@@ -25,18 +25,22 @@ def load_split(split: str, manifest: Path = MANIFEST) -> tuple[list[np.ndarray],
 
     with open(manifest, encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["split"] == split]
-    waves, labels, attacks = [], [], []
+    waves, labels, attacks, missing = [], [], [], 0
     for r in rows:
         path = ROOT / r["path"]
         if not path.exists():
+            missing += 1
             continue
         audio, sr = sf.read(path, dtype="int16")
         assert sr == SR, f"{path} is {sr} Hz"
         waves.append(audio)
         labels.append(int(r["label"] == "spoof"))
         attacks.append(r["attack"])
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    np.savez(cache, waves=np.array(waves, dtype=object), labels=np.array(labels), attacks=np.array(attacks))
+    if missing:
+        print(f"[dataset] {split}: {missing} files not downloaded yet; not caching", flush=True)
+    else:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        np.savez(cache, waves=np.array(waves, dtype=object), labels=np.array(labels), attacks=np.array(attacks))
     return waves, np.array(labels), attacks
 
 
