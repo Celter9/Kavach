@@ -2,12 +2,11 @@
 
 Real-time detection of voice-clone scam calls. SIH 2026 problem statement **SIH26104** (AICTE).
 
-Every few seconds of call audio goes through three checks plus a network layer, fused into one 0–100 risk score:
+Every few seconds of call audio goes through two checks plus a network layer, fused into one 0–100 risk score:
 
 | Module | Question | Approach |
 |---|---|---|
 | `kavach/voice` | Is the voice machine-generated? | wav2vec2 / WavLM fine-tuned on ASVspoof; spectrogram CNN baseline |
-| `kavach/speaker` | Is it really the claimed caller? | SpeechBrain ECAPA-TDNN voiceprints vs saved contacts |
 | `kavach/asr` + `kavach/scam_text` | Does it follow a scam script? | Whisper transcript → multilingual classifier (Hindi, English, Hinglish) |
 | `kavach/network` | Is the caller linked to a known scam ring? | NetworkX graph of numbers / UPI IDs / accounts; Louvain rings, centrality |
 | `kavach/fusion` | Overall risk | Logistic regression over the module outputs |

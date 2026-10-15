@@ -7,7 +7,6 @@ pandas>=2.1
 scikit-learn>=1.4
 matplotlib>=3.8
 tqdm>=4.66
-speechbrain>=1.0
 openai-whisper>=20240930
 networkx>=3.2
 python-louvain>=0.16
