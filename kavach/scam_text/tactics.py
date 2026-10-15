@@ -157,7 +157,7 @@ def train_and_save(df: pd.DataFrame, oof_probs: np.ndarray) -> TacticTagger:
     return TacticTagger(bundle)
 
 
-if __name__ == "__main__":
+def main() -> None:
     df = pd.read_csv(DATA_PATH, keep_default_na=False)
     res = evaluate(df)
     for k, v in res.items():
@@ -172,3 +172,10 @@ if __name__ == "__main__":
         out = tagger.analyze(t)
         print(f"{t}\n   scam score {out['scam_score']}  tactics {out['tactics']}  "
               f"cues {[s['text'] for s in out['highlights']]}")
+
+
+if __name__ == "__main__":
+    # run through the package import so pickled classes resolve to kavach.scam_text.tactics
+    from kavach.scam_text import tactics
+
+    tactics.main()

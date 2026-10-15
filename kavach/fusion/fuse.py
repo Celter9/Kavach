@@ -1,0 +1,68 @@
+"""Combine the three signals into one 0-100 risk score with reasons and advice.
+
+There is no dataset of real calls labelled on all three signals, so fusion is a
+transparent rule ("noisy-OR"): each signal is an independent piece of evidence,
+and the risk is the chance that at least one of them is right. Each weight caps
+how far a single signal can push the score on its own.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+WEIGHTS = {"voice": 0.85, "text": 0.9, "network": 0.8}
+LEVELS = [(70, "red", "High risk"), (40, "amber", "Suspicious"), (0, "green", "No warning signs")]
+
+TACTIC_LABELS = {
+    "urgency": "pressure to act right now",
+    "authority": "claims to be police, bank or an official",
+    "secrecy": "asks you to keep it secret",
+    "fear": "threatens arrest, blocking or legal action",
+    "payment": "asks for money or a transfer",
+    "credentials": "asks for OTP, PIN, card details or an app install",
+    "reward": "promises easy money or a prize",
+}
+ADVICE = {
+    "voice": "Ask something only the real person would know, or hang up and call them back on their saved number.",
+    "payment": "Do not send money during this call. Verify first through a number you already trust.",
+    "credentials": "Never share an OTP, PIN or card details. No bank or official will ask for them on a call.",
+    "authority": "Police, CBI and banks never demand money or 'digital arrest' over a call. Hang up and call the official number.",
+    "secrecy": "Being told to keep it secret is a classic scam sign. Tell a family member before doing anything.",
+    "network": "This number or UPI ID has been linked to reported scams.",
+}
+
+
+@dataclass
+class Assessment:
+    risk: int
+    level: str
+    label: str
+    signals: dict
+    reasons: list[str] = field(default_factory=list)
+    advice: list[str] = field(default_factory=list)
+
+
+def fuse(voice: float | None = None, text: float | None = None, network: float | None = None,
+         tactics: dict[str, float] | None = None, network_reason: str | None = None) -> Assessment:
+    """Each signal is a 0-1 probability; None means not available yet."""
+    signals = {"voice": voice, "text": text, "network": network}
+    not_scam = 1.0
+    for name, p in signals.items():
+        if p is not None:
+            not_scam *= 1 - WEIGHTS[name] * p
+    risk = round(100 * (1 - not_scam))
+    level, label = next((lvl, lab) for threshold, lvl, lab in LEVELS if risk >= threshold)
+
+    reasons, advice = [], []
+    if voice is not None and voice >= 0.5:
+        reasons.append(f"Voice sounds AI-generated ({voice:.0%} likely)")
+        advice.append(ADVICE["voice"])
+    tactics = tactics or {}
+    if text is not None and text >= 0.5 and tactics:
+        reasons.append("Scam tactics: " + "; ".join(TACTIC_LABELS[t] for t in tactics))
+        for t in ("payment", "credentials", "authority", "secrecy"):
+            if t in tactics:
+                advice.append(ADVICE[t])
+    if network is not None and network >= 0.5:
+        reasons.append(network_reason or "Linked to a reported scam ring")
+        advice.append(ADVICE["network"])
+    return Assessment(risk, level, label, signals, reasons, list(dict.fromkeys(advice)))

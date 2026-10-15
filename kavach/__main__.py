@@ -1,0 +1,144 @@
+"""Kavach command line.
+
+  python -m kavach analyze voice_note.ogg [--caller +919812345678]
+  python -m kavach guard [--auto] [--caller +91...]     live protection for laptop calls
+  python -m kavach report-scam --caller +91... [--upi name@bank]
+  python -m kavach apps                                   which apps are playing audio now
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+
+COLORS = {"green": "\033[92m", "amber": "\033[93m", "red": "\033[91m"}
+RESET = "\033[0m"
+
+
+def show(assessment, compact: bool = False) -> None:
+    c = COLORS[assessment.level]
+    bar = "#" * (assessment.risk // 5) + "." * (20 - assessment.risk // 5)
+    line = f"{c}[{bar}] {assessment.risk:3d}/100  {assessment.label}{RESET}"
+    if compact:
+        why = assessment.reasons[0] if assessment.reasons else ""
+        print(f"\r{line}  {why[:70]:<70}", end="", flush=True)
+        return
+    print(line)
+    for r in assessment.reasons:
+        print(f"  - {r}")
+    for a in assessment.advice:
+        print(f"  > {a}")
+
+
+def cmd_analyze(args) -> None:
+    from kavach.engine import KavachEngine, save_report
+    from kavach.fusion.fuse import Assessment
+
+    engine = KavachEngine(asr_size=args.asr)
+    rep = engine.analyze_file(args.file, caller=args.caller)
+    print(f"\n{args.file}  ({rep['duration_s']}s)")
+    if rep["transcript"]:
+        print(f"Transcript: {rep['transcript']}")
+    show(Assessment(**rep["assessment"]))
+    print(f"Report saved: {save_report(rep)}")
+
+
+def cmd_guard(args) -> None:
+    from kavach.desktop.calls import active_call_app
+    from kavach.desktop.capture import SR, LoopbackCapture, is_speech
+    from kavach.engine import KavachEngine, save_report
+
+    engine = KavachEngine(asr_size=args.asr)
+    print("Kavach is guarding this laptop's calls. Ctrl+C to stop.")
+    while True:
+        app = None
+        if args.auto:
+            print("Waiting for a WhatsApp or Phone Link call...", flush=True)
+            while (app := active_call_app()) is None:
+                time.sleep(1)
+            print(f"\n{app} call detected - listening to the caller.")
+        cap = LoopbackCapture().start()
+        session = engine.new_session(caller=args.caller, app=app or "manual")
+        text_index, last_text, quiet_since = 0, time.time(), None
+        try:
+            while True:
+                time.sleep(2)
+                window = cap.last(4.0)
+                if len(window) >= SR and is_speech(window):
+                    session.add_audio(window)
+                if engine.asr and time.time() - last_text >= args.text_every:
+                    chunk, text_index = cap.since(text_index)
+                    if is_speech(chunk):
+                        session.add_transcript(engine.asr.transcribe(chunk)["text"])
+                    last_text = time.time()
+                assessment, _ = session.assess()
+                show(assessment, compact=True)
+                if args.auto:
+                    quiet_since = None if active_call_app() else (quiet_since or time.time())
+                    if quiet_since and time.time() - quiet_since > 5:
+                        break
+        except KeyboardInterrupt:
+            pass
+        finally:
+            cap.stop()
+        rep = session.report()
+        print("\n\nCall summary:")
+        from kavach.fusion.fuse import Assessment
+        show(Assessment(**rep["assessment"]))
+        print(f"Report saved: {save_report(rep)}")
+        if not args.auto:
+            return
+
+
+def cmd_report(args) -> None:
+    from kavach.engine import KavachEngine
+
+    engine = KavachEngine(asr_size=None)
+    engine.report_scam(caller=args.caller, upi=args.upi, note=args.note)
+    risk, reason = engine.network_check(args.caller)
+    print(f"Reported. Network risk for this caller is now {risk:.2f}: {reason}")
+
+
+def cmd_apps(_args) -> None:
+    from kavach.desktop.calls import active_call_app, audio_apps
+
+    print("Apps with audio sessions:", ", ".join(audio_apps()) or "none")
+    print("Call in progress:", active_call_app() or "no")
+
+
+def main(argv: list[str] | None = None) -> None:
+    if sys.platform == "win32":
+        import os
+        os.system("")  # enable ANSI colours in the Windows console
+    ap = argparse.ArgumentParser(prog="kavach")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    a = sub.add_parser("analyze", help="check a recording or voice note")
+    a.add_argument("file")
+    a.add_argument("--caller")
+    a.add_argument("--asr", default="small", help="whisper size, or 'none'")
+    a.set_defaults(func=cmd_analyze)
+
+    g = sub.add_parser("guard", help="live protection for laptop calls")
+    g.add_argument("--auto", action="store_true", help="start and stop with WhatsApp / Phone Link calls")
+    g.add_argument("--caller")
+    g.add_argument("--asr", default="small")
+    g.add_argument("--text-every", type=float, default=6.0, help="seconds between transcript updates")
+    g.set_defaults(func=cmd_guard)
+
+    r = sub.add_parser("report-scam", help="add a scam number / UPI ID to the network")
+    r.add_argument("--caller")
+    r.add_argument("--upi")
+    r.add_argument("--note", default="")
+    r.set_defaults(func=cmd_report)
+
+    sub.add_parser("apps", help="list apps playing audio").set_defaults(func=cmd_apps)
+
+    args = ap.parse_args(argv)
+    if getattr(args, "asr", None) == "none":
+        args.asr = None
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
