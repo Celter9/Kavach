@@ -13,7 +13,7 @@ import random
 import re
 from pathlib import Path
 
-from kavach.scam_text.templates import NORMAL, SCAM
+from kavach.scam_text.templates import NORMAL, SCAM, TACTICS
 
 OUT_PATH = Path(__file__).resolve().parents[2] / "data" / "processed" / "scam_text" / "transcripts.csv"
 
@@ -82,6 +82,7 @@ def generate(seed: int = 42) -> list[dict]:
                             "category": category,
                             "language": lang,
                             "template_id": template_id,
+                            "tactics": "|".join(TACTICS.get(template_id, [])),
                         }
                     )
     rng.shuffle(rows)
@@ -93,7 +94,7 @@ def generate(seed: int = 42) -> list[dict]:
 def save(rows: list[dict], path: Path = OUT_PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["id", "text", "label", "category", "language", "template_id"])
+        w = csv.DictWriter(f, fieldnames=["id", "text", "label", "category", "language", "template_id", "tactics"])
         w.writeheader()
         w.writerows(rows)
 

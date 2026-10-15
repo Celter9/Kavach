@@ -11,5 +11,14 @@ def test_every_template_produces_labelled_samples():
     assert {r["language"] for r in rows} == {"en", "hg", "hi"}
 
 
+def test_every_scam_template_has_tactics_and_normal_none():
+    from kavach.scam_text.templates import TACTIC_NAMES, TACTICS
+
+    scam_ids = {t[0] for ts in SCAM.values() for t in ts}
+    assert set(TACTICS) == scam_ids
+    assert all(set(v) <= set(TACTIC_NAMES) and v for v in TACTICS.values())
+    assert all(r["tactics"] == "" for r in generate(seed=3) if r["label"] == 0)
+
+
 def test_no_unfilled_slots():
     assert not any("{" in r["text"] for r in generate(seed=2))

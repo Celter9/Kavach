@@ -12,6 +12,7 @@ SCAM = {
         ("da_hg_1", "hg", "Main {city} police se inspector {officer} bol raha hoon. Aapke Aadhaar se ek illegal parcel pakda gaya hai. Aap digital arrest mein ho, call cut mat karna aur ghar pe kisi ko mat batana."),
         ("da_hg_2", "hg", "Aapke naam pe {agency} ne case file kiya hai. Arrest se bachna hai toh abhi {amount} rupaye security deposit karo, inquiry ke baad wapas mil jayega."),
         ("da_hi_1", "hi", "मैं {city} पुलिस से इंस्पेक्टर {officer} बोल रहा हूँ। आपके आधार कार्ड से जुड़ा एक पार्सल पकड़ा गया है जिसमें ड्रग्स मिले हैं। आप डिजिटल अरेस्ट में हैं, वीडियो कॉल से हटिए मत और किसी को मत बताइए।"),
+        ("da_hi_2", "hi", "आपके नाम पर {agency} ने केस दर्ज किया है। गिरफ्तारी से बचना है तो अभी {amount} रुपये सिक्योरिटी डिपॉज़िट कीजिए, जाँच के बाद वापस मिल जाएँगे।"),
     ],
     "kyc_update": [
         ("kyc_en_1", "en", "Sir, this is from {bank} head office. Your account will be blocked tonight because your KYC is pending. You must have received an OTP just now, please read it out so I can update it."),
@@ -19,6 +20,7 @@ SCAM = {
         ("kyc_hg_1", "hg", "Sir main {bank} se bol raha hoon, aapka KYC expire ho gaya hai, aaj raat account block ho jayega. Abhi aapke phone pe ek OTP aaya hoga, woh bata dijiye."),
         ("kyc_hg_2", "hg", "Ma'am aapka {bank} account freeze hone wala hai. Jo link bheja hai usme apna card number aur PIN daal do, do minute mein KYC update ho jayega."),
         ("kyc_hi_1", "hi", "आपका {bank} खाता आज रात बंद हो जाएगा क्योंकि KYC अपडेट नहीं है। अभी आपके फोन पर एक OTP आया होगा, वो बता दीजिए।"),
+        ("kyc_hi_2", "hi", "मैडम, आपका {bank} डेबिट कार्ड ब्लॉक होने वाला है। जो लिंक भेजा है उसमें अपना कार्ड नंबर और पिन डालिए, दो मिनट में चालू हो जाएगा।"),
     ],
     "relative_emergency": [
         ("rel_en_1", "en", "{relation_en}, it's me {name}. I've had an accident and I'm at the hospital. Please send {amount} rupees to this UPI right now, and please don't tell anyone at home."),
@@ -26,6 +28,7 @@ SCAM = {
         ("rel_hg_1", "hg", "{relation_hg}, main {name} bol raha hoon, mera accident ho gaya hai. Please jaldi se {amount} rupaye is number pe bhej do, ghar pe kisi ko mat batana."),
         ("rel_hg_2", "hg", "{relation_hg} pehchana? Main {name}. Mera phone kho gaya, naye number se call kar raha hoon. Bahut urgent hai, {amount} rupaye {upi} pe abhi bhej do na."),
         ("rel_hi_1", "hi", "{relation_hi}, मैं {name} बोल रहा हूँ, मेरा एक्सीडेंट हो गया है। प्लीज़ जल्दी से {amount} रुपये इस नंबर पर भेज दो, घर पर किसी को मत बताना।"),
+        ("rel_hi_2", "hi", "{relation_hi}, पहचाना? मैं {name}, मेरा फोन खो गया है, नए नंबर से बात कर रहा हूँ। बहुत ज़रूरी है, अभी {upi} पर {amount} रुपये भेज दो।"),
     ],
     "boss_transfer": [
         ("boss_en_1", "en", "Hi, it's {boss}. I'm stuck in a meeting with the client. I need you to transfer {amount} rupees to a vendor account right away, I'll send the details on WhatsApp. Keep it confidential."),
@@ -95,4 +98,57 @@ NORMAL = {
         ("util_hg_1", "hg", "Aapka bijli ka bill {amount} rupaye ka ban gaya hai, last date bees tarikh hai. Official app se ya office mein jama kar sakte ho."),
         ("util_hi_1", "hi", "आपका बिजली का बिल {amount} रुपये का बन गया है, आखिरी तारीख बीस है। आप ऑफिशियल ऐप से या दफ्तर में जमा कर सकते हैं।"),
     ],
+    "refund_genuine": [
+        ("ref_en_1", "en", "Your refund of {amount} rupees for the cancelled {company} order has been processed. It will reach your account in 5 to 7 working days, no action is needed from your side."),
+        ("ref_hg_1", "hg", "Aapka {company} order cancel hua tha, uska {amount} rupaye ka refund process ho gaya hai. Paanch se saat din mein account mein aa jayega, aapko kuch nahi karna hai."),
+        ("ref_hi_1", "hi", "आपके कैंसल ऑर्डर का {amount} रुपये का रिफंड प्रोसेस हो गया है। पाँच से सात दिन में आपके खाते में आ जाएगा, आपको कुछ नहीं करना है।"),
+    ],
+    "police_genuine": [
+        ("pol_en_1", "en", "This is the {city} police station. Your passport verification is scheduled for Saturday at 11, please keep your original documents ready at home."),
+        ("pol_hg_1", "hg", "{city} police station se bol rahe hain. Aapka passport verification shanivaar gyarah baje hai, original documents ghar pe ready rakhna."),
+        ("pol_hi_1", "hi", "{city} पुलिस स्टेशन से बात कर रहे हैं। आपका पासपोर्ट वेरिफिकेशन शनिवार सुबह 11 बजे है, अपने ओरिजिनल डॉक्यूमेंट तैयार रखिए।"),
+    ],
+    "family_urgent": [
+        ("famu_en_1", "en", "{relation_en}, please come home early today, grandma is not feeling well and we are taking her to the doctor in the evening."),
+        ("famu_hg_1", "hg", "{relation_hg}, aaj jaldi ghar aa jao, dadi ki tabiyat theek nahi hai, shaam ko doctor ke paas le ja rahe hain."),
+        ("famu_hi_1", "hi", "{relation_hi}, आज जल्दी घर आ जाओ, दादी की तबीयत ठीक नहीं है, शाम को डॉक्टर के पास ले जा रहे हैं।"),
+    ],
+}
+
+# Manipulation tactics used by each scam template (normal templates use none).
+TACTIC_NAMES = ["urgency", "authority", "secrecy", "fear", "payment", "credentials", "reward"]
+TACTICS = {
+    "da_en_1": ["authority", "fear", "secrecy"],
+    "da_en_2": ["authority", "fear", "payment"],
+    "da_hg_1": ["authority", "fear", "secrecy"],
+    "da_hg_2": ["authority", "fear", "payment", "urgency"],
+    "da_hi_1": ["authority", "fear", "secrecy"],
+    "da_hi_2": ["authority", "fear", "payment", "urgency"],
+    "kyc_en_1": ["authority", "urgency", "fear", "credentials"],
+    "kyc_en_2": ["authority", "fear", "credentials"],
+    "kyc_hg_1": ["authority", "urgency", "fear", "credentials"],
+    "kyc_hg_2": ["fear", "urgency", "credentials"],
+    "kyc_hi_1": ["urgency", "fear", "credentials"],
+    "kyc_hi_2": ["fear", "urgency", "credentials"],
+    "rel_en_1": ["urgency", "payment", "secrecy"],
+    "rel_en_2": ["urgency", "payment", "fear"],
+    "rel_hg_1": ["urgency", "payment", "secrecy"],
+    "rel_hg_2": ["urgency", "payment"],
+    "rel_hi_1": ["urgency", "payment", "secrecy"],
+    "rel_hi_2": ["urgency", "payment"],
+    "boss_en_1": ["authority", "urgency", "payment", "secrecy"],
+    "boss_hg_1": ["authority", "urgency", "payment", "secrecy"],
+    "boss_hi_1": ["authority", "urgency", "payment"],
+    "elec_en_1": ["urgency", "fear", "payment"],
+    "elec_hg_1": ["urgency", "fear", "payment", "credentials"],
+    "elec_hi_1": ["urgency", "fear", "payment", "credentials"],
+    "cust_en_1": ["authority", "fear", "payment", "urgency"],
+    "cust_hg_1": ["fear", "payment", "urgency"],
+    "cust_hi_1": ["fear", "payment", "urgency"],
+    "job_en_1": ["reward", "payment"],
+    "job_hg_1": ["reward", "payment", "urgency"],
+    "job_hi_1": ["reward", "payment"],
+    "inv_en_1": ["reward", "urgency", "payment"],
+    "inv_hg_1": ["reward", "urgency", "payment"],
+    "inv_hi_1": ["reward", "urgency", "payment"],
 }
