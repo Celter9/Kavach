@@ -25,9 +25,14 @@ python -m kavach guard --caller +919812345678 # start now, with the caller's num
 python -m kavach analyze voice_note.ogg       # check a recording or WhatsApp voice note
 python -m kavach report-scam --caller +91... --upi name@bank   # feed the scam network
 python -m kavach apps                         # which apps are playing audio
+python -m kavach ring-map                     # interactive map of scam rings (HTML)
 ```
 
-Reports are saved to `reports/`. Everything runs on the laptop; no audio leaves the device.
+Each call or file check saves a report to `reports/` as JSON and as a readable HTML page
+(verdict, reasons, advice, a voice timeline showing when the voice sounded synthetic, and
+the transcript with scam tactics highlighted). During `guard`, the caller's number is read
+from the Phone Link / WhatsApp window title when it is shown there.
+Everything runs on the laptop; no audio leaves the device.
 
 ## Data and training
 

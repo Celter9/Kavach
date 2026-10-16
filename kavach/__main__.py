@@ -57,12 +57,19 @@ def cmd_guard(args) -> None:
             while (app := active_call_app()) is None:
                 time.sleep(1)
             print(f"\n{app} call detected - listening to the caller.")
+        from kavach.desktop.caller_id import detect_caller
+
         cap = LoopbackCapture().start()
-        session = engine.new_session(caller=args.caller, app=app or "manual")
+        session = engine.new_session(caller=args.caller or detect_caller(), app=app or "manual")
+        if session.caller:
+            print(f"Caller: {session.caller}")
         text_index, last_text, quiet_since = 0, time.time(), None
         try:
             while True:
                 time.sleep(2)
+                if session.caller is None and (found := detect_caller()):
+                    session.caller = found
+                    print(f"\nCaller: {found}")
                 window = cap.last(4.0)
                 if len(window) >= SR and is_speech(window):
                     session.add_audio(window)
@@ -99,6 +106,15 @@ def cmd_report(args) -> None:
     print(f"Reported. Network risk for this caller is now {risk:.2f}: {reason}")
 
 
+def cmd_ring_map(_args) -> None:
+    from kavach.engine import REPORTS, KavachEngine
+    from kavach.network.ring_map import save
+
+    engine = KavachEngine(asr_size=None)
+    path = save(engine.network, REPORTS / "scam_ring_map.html")
+    print(f"Scam-ring map saved: {path}  (open it in a browser)")
+
+
 def cmd_apps(_args) -> None:
     from kavach.desktop.calls import active_call_app, audio_apps
 
@@ -133,6 +149,7 @@ def main(argv: list[str] | None = None) -> None:
     r.set_defaults(func=cmd_report)
 
     sub.add_parser("apps", help="list apps playing audio").set_defaults(func=cmd_apps)
+    sub.add_parser("ring-map", help="interactive map of scam rings").set_defaults(func=cmd_ring_map)
 
     args = ap.parse_args(argv)
     if getattr(args, "asr", None) == "none":

@@ -32,14 +32,19 @@ REPORTS = ROOT / "reports"
 USER_REPORTS = ROOT / "data" / "user_reports.csv"
 SR = 16_000
 WINDOW_S, HOP_S = 4.0, 2.0
-VOICE_MODELS = ["student_kd", "cnn_phone"]  # first one found is used
+VOICE_MODELS = ["student_kd", "cnn_phone", "cnn_phone_noagc"]  # first one found is used
 
 UPI_RE = re.compile(r"\b[a-z0-9._-]{2,}@[a-z]{2,}\b", re.I)
 PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b")
 
 
 def load_audio(path: str | Path) -> np.ndarray:
-    audio, sr = sf.read(str(path), dtype="float32", always_2d=True)
+    """Load wav, flac, ogg/opus (WhatsApp voice notes) or mp3 as 16 kHz mono."""
+    try:
+        audio, sr = sf.read(str(path), dtype="float32", always_2d=True)
+    except sf.LibsndfileError as e:
+        raise ValueError(f"Can't read {Path(path).name}: supported formats are wav, flac, ogg, "
+                         f"opus and mp3 (convert m4a/aac first)") from e
     audio = audio.mean(axis=1)
     if sr != SR:
         audio = resample_poly(audio, SR, sr).astype(np.float32)
@@ -77,14 +82,18 @@ class CallSession:
         self.engine, self.caller, self.app = engine, caller, app
         self.started = time.time()
         self.voice_scores: list[float] = []
+        self.voice_windows: list[dict] = []  # when in the call each window was heard, and its score
         self.transcript: list[str] = []
         self.timeline: list[dict] = []
 
-    def add_audio(self, window: np.ndarray) -> float | None:
+    def add_audio(self, window: np.ndarray, at_s: float | None = None) -> float | None:
         if self.engine.voice is None:
             return None
         p = self.engine.voice.score(window)
         self.voice_scores.append(p)
+        end = at_s if at_s is not None else time.time() - self.started
+        self.voice_windows.append({"start_s": round(max(0.0, end - len(window) / SR), 1),
+                                   "end_s": round(end, 1), "fake_prob": round(p, 3)})
         return p
 
     def add_transcript(self, text: str) -> None:
@@ -115,7 +124,7 @@ class CallSession:
             "assessment": asdict(assessment),
             "transcript": " ".join(self.transcript),
             "highlights": text_info.get("highlights", []),
-            "voice_scores": [round(v, 3) for v in self.voice_scores],
+            "voice_windows": self.voice_windows,
             "timeline": self.timeline,
             "voice_model": self.engine.voice.name if self.engine.voice else None,
         }
@@ -177,7 +186,8 @@ class KavachEngine:
         win, hop = int(WINDOW_S * SR), int(HOP_S * SR)
         starts = range(0, max(1, len(audio) - win + 1), hop)
         for s in starts:
-            session.add_audio(audio[s:s + win])
+            chunk = audio[s:s + win]
+            session.add_audio(chunk, at_s=(s + len(chunk)) / SR)
         if transcript is None and self.asr is not None:
             transcript = self.asr.transcribe(audio)["text"]
         session.add_transcript(transcript or "")
@@ -198,7 +208,12 @@ class KavachEngine:
 
 
 def save_report(report: dict) -> Path:
+    """Save the report as JSON and as a readable HTML page; returns the HTML path."""
+    from kavach.report import to_html
+
     REPORTS.mkdir(exist_ok=True)
-    path = REPORTS / f"call_{time.strftime('%Y%m%d_%H%M%S')}.json"
-    path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    return path
+    stem = REPORTS / f"call_{time.strftime('%Y%m%d_%H%M%S')}"
+    stem.with_suffix(".json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    html = stem.with_suffix(".html")
+    html.write_text(to_html(report), encoding="utf-8")
+    return html
