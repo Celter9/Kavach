@@ -22,6 +22,9 @@ MODELS = ROOT / "models"
 
 RUNS = [
     ("cnn_clean", ["--model", "cnn", "--no-augment", "--epochs", "20"]),
+    # first phone-augmented version: line effects only, no room echo or gain control.
+    # Kept for comparison; it raised false alarms on a real laptop loopback capture.
+    ("cnn_phone_noagc", None),
     ("cnn_phone", ["--model", "cnn", "--epochs", "20"]),
     ("w2v_phone", ["--model", "w2v", "--epochs", "6", "--batch", "8"]),
     ("student_plain", ["--model", "student", "--epochs", "25"]),
@@ -32,6 +35,8 @@ RUNS = [
 
 def run_all() -> None:
     for name, args in RUNS:
+        if args is None:
+            continue
         if (MODELS / f"results_{name}.json").exists():
             print(f"skip {name} (already done)", flush=True)
             continue
@@ -51,10 +56,11 @@ def table() -> str:
         r = json.loads(path.read_text())
         e, ew = r["eval_eer_by_condition"], r["early_warning_eer_mobile"]
         rows.append(f"| {name} | {r['params_M']} | {e['clean']} | {e['landline']} | {e['mobile']} | "
-                    f"{e['noisy_voip']} | {ew['1s']} / {ew['2s']} / {ew['3s']} / {ew['4s']} | "
-                    f"{r['cpu_ms_per_4s_clip']} |")
-    head = ("| Model | Params (M) | EER clean | EER landline | EER mobile | EER noisy VoIP | "
-            "Early warning EER 1s/2s/3s/4s (mobile) | CPU ms per 4s |\n|---|---|---|---|---|---|---|---|")
+                    f"{e['noisy_voip']} | {e.get('agc', '-')} | {e.get('laptop_call', '-')} | "
+                    f"{ew['1s']} / {ew['2s']} / {ew['3s']} / {ew['4s']} | {r['cpu_ms_per_4s_clip']} |")
+    head = ("| Model | Params (M) | EER clean | EER landline | EER mobile | EER noisy VoIP | EER AGC | "
+            "EER laptop call | Early warning EER 1s/2s/3s/4s (mobile) | CPU ms per 4s |\n"
+            "|---|---|---|---|---|---|---|---|---|---|")
     note = "\nEER in %, lower is better, on ASVspoof 2019 LA eval attacks never seen in training."
     return head + "\n" + "\n".join(rows) + note
 

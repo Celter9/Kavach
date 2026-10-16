@@ -6,8 +6,10 @@ kept in a rolling buffer that the analysis loop reads from.
 """
 from __future__ import annotations
 
+import ctypes
 import threading
 from collections import deque
+from contextlib import contextmanager
 
 import numpy as np
 from scipy.signal import resample_poly
@@ -20,6 +22,18 @@ import soundcard as sc  # noqa: E402
 SR = 16_000
 DEVICE_SR = 48_000
 BLOCK_S = 0.5
+COINIT_MULTITHREADED = 0x0
+
+
+@contextmanager
+def com_thread():
+    """COM must be initialised in every thread that talks to audio devices."""
+    hr = ctypes.windll.ole32.CoInitializeEx(None, COINIT_MULTITHREADED)
+    try:
+        yield
+    finally:
+        if hr in (0, 1):  # S_OK / S_FALSE: this call owns an initialisation to undo
+            ctypes.windll.ole32.CoUninitialize()
 
 
 class LoopbackCapture:
@@ -35,7 +49,7 @@ class LoopbackCapture:
 
     def _run(self) -> None:
         frames = int(DEVICE_SR * BLOCK_S)
-        with self.device.recorder(samplerate=DEVICE_SR, channels=1) as rec:
+        with com_thread(), self.device.recorder(samplerate=DEVICE_SR, channels=1) as rec:
             while not self._stop.is_set():
                 data = rec.record(numframes=frames)
                 mono = data.mean(axis=1) if data.ndim > 1 else data

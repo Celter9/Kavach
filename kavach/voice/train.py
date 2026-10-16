@@ -71,6 +71,7 @@ def main() -> None:
     ap.add_argument("--no-augment", action="store_true")
     ap.add_argument("--teacher", default=None, help="checkpoint of a trained w2v model for distillation")
     ap.add_argument("--kd-weight", type=float, default=0.7)
+    ap.add_argument("--eval-only", action="store_true", help="re-score models/<name>.pt without training")
     args = ap.parse_args()
 
     torch.manual_seed(0)
@@ -84,6 +85,15 @@ def main() -> None:
         teacher = build("w2v").to(device)
         teacher.load_state_dict(torch.load(args.teacher, map_location=device))
         teacher.eval()
+
+    if args.eval_only:
+        model.load_state_dict(torch.load(MODELS / f"{args.name}.pt", map_location=device))
+        old = json.loads((MODELS / f"results_{args.name}.json").read_text())
+        old["eval_eer_by_condition"] = {p: evaluate(model, device, "eval", p, args.seconds, args.batch)
+                                        for p in PRESETS}
+        (MODELS / f"results_{args.name}.json").write_text(json.dumps(old, indent=2))
+        print(json.dumps(old["eval_eer_by_condition"], indent=2), flush=True)
+        return
 
     train_ds = SpoofDataset("train", seconds=args.seconds, train=True, augment=not args.no_augment)
     loader = DataLoader(train_ds, batch_size=args.batch, shuffle=True, drop_last=True)
