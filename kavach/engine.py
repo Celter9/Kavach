@@ -32,7 +32,7 @@ REPORTS = ROOT / "reports"
 USER_REPORTS = ROOT / "data" / "user_reports.csv"
 SR = 16_000
 WINDOW_S, HOP_S = 4.0, 2.0
-VOICE_MODELS = ["student_kd", "cnn_phone", "cnn_phone_noagc"]  # first one found is used
+VOICE_MODELS = ["cnn_phone", "student_kd", "cnn_phone_noagc"]  # first one found is used
 
 UPI_RE = re.compile(r"\b[a-z0-9._-]{2,}@[a-z]{2,}\b", re.I)
 PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b")
