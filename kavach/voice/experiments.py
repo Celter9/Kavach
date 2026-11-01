@@ -44,7 +44,11 @@ def run_all() -> None:
             print(f"skip {name} (teacher not trained)", flush=True)
             continue
         print(f"\n=== {name} ===", flush=True)
-        subprocess.run([sys.executable, "-m", "kavach.voice.train", "--name", name, *args], cwd=ROOT, check=False)
+        for attempt in (1, 2):  # unattended runs: a transient GPU/RAM failure gets one retry
+            subprocess.run([sys.executable, "-m", "kavach.voice.train", "--name", name, *args], cwd=ROOT, check=False)
+            if (MODELS / f"results_{name}.json").exists():
+                break
+            print(f"{name} failed on attempt {attempt}", flush=True)
 
 
 def table() -> str:
