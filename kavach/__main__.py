@@ -64,9 +64,14 @@ def cmd_guard(args) -> None:
         if session.caller:
             print(f"Caller: {session.caller}")
         text_index, last_text, quiet_since = 0, time.time(), None
+        device = cap.device_name
+        print(f"Listening on: {device}")
         try:
             while True:
                 time.sleep(2)
+                if cap.device_name != device:
+                    device = cap.device_name
+                    print(f"\nAudio device changed - now listening on: {device}")
                 if session.caller is None and (found := detect_caller()):
                     session.caller = found
                     print(f"\nCaller: {found}")
