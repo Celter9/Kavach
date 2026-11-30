@@ -9,13 +9,25 @@ and every few seconds combines three signals into one 0–100 risk score with re
 
 | Signal | Question | How | Module |
 |---|---|---|---|
-| Fake voice | Is the voice AI-generated? | Spectrogram CNN / wav2vec2, trained on ASVspoof 2019 with simulated phone-line audio; distilled into a 0.09M-parameter on-device model | `kavach/voice` |
+| Fake voice | Is the voice AI-generated? | 0.62M-parameter log-mel CNN trained on ASVspoof 2019 with simulated phone-call audio (compared against wav2vec 2.0 and a distilled 0.09M student) | `kavach/voice` |
 | Scam tactics | Is the caller manipulating me? | Whisper transcript → tactic tagger: urgency, authority, secrecy, fear, payment, credentials, reward (Hindi, English, Hinglish) | `kavach/asr`, `kavach/scam_text` |
 | Scam network | Is this number / UPI ID linked to a scam ring? | Graph of reported numbers, UPI IDs and accounts; Louvain rings, participation coefficient for brokers | `kavach/network` |
 
-The signals cover different moments of a call: the voice check works from the first 1–2 seconds,
-while scam tactics usually become clear only after about three quarters of the pitch.
+The signals cover different moments of a call: the voice check gives a useful signal after 2–3
+seconds, while scam tactics usually become clear only after about three quarters of the pitch.
 Fusion (`kavach/fusion`) is a transparent noisy-OR of the three.
+
+## Results so far
+
+| Check | Result |
+|---|---|
+| Fake voice (EER on 13 ASVspoof attacks unseen in training, simulated mobile call) | 39.2% trained on clean audio → **8.5%** with phone-call augmentation; 13 ms per 4 s of audio on CPU |
+| Scam tactics (F1 on transcript templates unseen in training) | **0.96** overall, 0.94 on Hindi; 0.91 from the first 75% of a call |
+| Scam network (synthetic network with planted answers) | All 6 rings recovered (ARI 1.0); participation coefficient finds 2/2 brokers, betweenness 0/2 |
+| Live laptop capture (dataset clips played through the speakers) | 0/15 genuine clips flagged, 13/15 cloned clips caught |
+
+**Not yet done:** testing on real WhatsApp / Phone Link calls, and on Indian-accent voices.
+Scam transcripts and the scam network are synthetic.
 
 ## Usage
 
