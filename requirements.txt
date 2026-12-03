@@ -12,4 +12,6 @@ soundcard>=0.4
 pycaw>=20240210
 requests>=2.31
 silero-vad>=6.0
+pywebview>=6.0
+av>=14.0
 pytest>=8.0

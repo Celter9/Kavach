@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kavach</title>
+<style>
+/* ---- edit the look here ------------------------------------------------- */
+:root {
+  --bg: #10151f;           /* widget background */
+  --panel: #19202d;        /* transcript box */
+  --text: #eef1f6;
+  --muted: #94a0b4;
+  --idle: #4b5568;         /* score circle when no call */
+  --green: #2e9e5b;
+  --amber: #e0a020;
+  --red: #d64545;
+  --radius: 12px;
+  --font: "Segoe UI", system-ui, sans-serif;
+}
+/* ------------------------------------------------------------------------- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font: 13px/1.35 var(--font); overflow: hidden; }
+#w { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-top: 4px solid var(--idle); }
+#w.green { border-color: var(--green); } #w.amber { border-color: var(--amber); } #w.red { border-color: var(--red); }
+header { display: flex; align-items: center; gap: 8px; }
+.brand { font-weight: 700; letter-spacing: .3px; }
+#status { color: var(--muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button { background: transparent; color: var(--muted); border: 1px solid #2c3546; border-radius: 6px; padding: 2px 8px; cursor: pointer; font: inherit; }
+button:hover { color: var(--text); border-color: var(--muted); }
+main { display: flex; gap: 12px; align-items: center; }
+#score { flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+         font-size: 24px; font-weight: 700; background: var(--idle); color: #fff; }
+.green #score { background: var(--green); } .amber #score { background: var(--amber); } .red #score { background: var(--red); }
+#label { font-size: 16px; font-weight: 600; }
+#reason { color: var(--muted); }
+#advice { color: var(--text); font-weight: 600; }
+#transcript { flex: 1; min-height: 0; overflow: hidden; background: var(--panel); border-radius: var(--radius);
+              padding: 6px 8px; color: var(--muted); font-size: 12px; display: flex; flex-direction: column-reverse; }
+#transcript mark { background: rgba(214, 69, 69, .3); color: var(--text); border-radius: 3px; padding: 0 2px; }
+</style>
+</head>
+<body>
+<div id="w">
+  <header>
+    <span class="brand">Kavach</span>
+    <span id="status">Starting…</span>
+    <button onclick="pywebview.api.show_dashboard()" title="Open the dashboard">Open</button>
+  </header>
+  <main>
+    <div id="score">–</div>
+    <div>
+      <div id="label">Loading models</div>
+      <div id="reason">This takes about half a minute</div>
+    </div>
+  </main>
+  <div id="advice"></div>
+  <div id="transcript"><div id="text"></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+function highlight(text, phrases) {
+  let html = esc(text);
+  for (const p of phrases || []) {
+    if (p) html = html.split(esc(p)).join(`<mark>${esc(p)}</mark>`);
+  }
+  return html;
+}
+
+window.kavach = {
+  // called from Python with the latest state
+  update(s) {
+    $("w").className = s.level || "idle";
+    $("status").textContent = s.status || "";
+    $("score").textContent = s.risk == null ? "–" : s.risk;
+    $("label").textContent = s.label || "";
+    $("reason").textContent = (s.reasons || [])[0] || s.detail || "";
+    $("advice").textContent = (s.advice || [])[0] || "";
+    $("text").innerHTML = s.transcript ? highlight(s.transcript.slice(-400), s.highlights) : "";
+  }
+};
+window.addEventListener("pywebviewready", () => pywebview.api.get_state().then(kavach.update));
+</script>
+</body>
+</html>

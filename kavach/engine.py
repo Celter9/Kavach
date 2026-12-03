@@ -44,13 +44,28 @@ UPI_RE = re.compile(r"\b[a-z0-9._-]{2,}@[a-z]{2,}\b", re.I)
 PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b")
 
 
+def _decode_with_av(path: str | Path) -> tuple[np.ndarray, int]:
+    """m4a/aac/mp4 and other formats libsndfile can't read, via PyAV's bundled FFmpeg."""
+    import av
+
+    with av.open(str(path)) as container:
+        stream = container.streams.audio[0]
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=SR)
+        chunks = [f.to_ndarray().reshape(-1) for frame in container.decode(stream)
+                  for f in resampler.resample(frame)]
+        chunks += [f.to_ndarray().reshape(-1) for f in resampler.resample(None)]
+    return np.concatenate(chunks).reshape(-1, 1) if chunks else np.zeros((0, 1), np.float32), SR
+
+
 def load_audio(path: str | Path) -> np.ndarray:
-    """Load wav, flac, ogg/opus (WhatsApp voice notes) or mp3 as 16 kHz mono."""
+    """Load wav, flac, ogg/opus (WhatsApp voice notes), mp3, m4a or aac as 16 kHz mono."""
     try:
         audio, sr = sf.read(str(path), dtype="float32", always_2d=True)
-    except sf.LibsndfileError as e:
-        raise ValueError(f"Can't read {Path(path).name}: supported formats are wav, flac, ogg, "
-                         f"opus and mp3 (convert m4a/aac first)") from e
+    except sf.LibsndfileError:
+        try:
+            audio, sr = _decode_with_av(path)
+        except Exception as e:
+            raise ValueError(f"Can't read {Path(path).name} as audio") from e
     audio = audio.mean(axis=1)
     if sr != SR:
         audio = resample_poly(audio, SR, sr).astype(np.float32)

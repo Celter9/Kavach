@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kavach</title>
+<style>
+/* ---- edit the look here ------------------------------------------------- */
+:root {
+  --bg: #f4f6fa;
+  --card: #ffffff;
+  --text: #1c2430;
+  --muted: #667085;
+  --line: #e3e7ee;
+  --accent: #1f4e79;       /* buttons and links */
+  --green: #2e9e5b;
+  --amber: #e0a020;
+  --red: #d64545;
+  --radius: 12px;
+  --font: "Segoe UI", system-ui, sans-serif;
+}
+/* ------------------------------------------------------------------------- */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); }
+.wrap { max-width: 980px; margin: 0 auto; padding: 22px 24px 40px; }
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+h1 { font-size: 24px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+#status { flex: 1; color: var(--muted); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+.on .dot { background: var(--green); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.wide { grid-column: 1 / -1; }
+.muted { color: var(--muted); }
+button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+button:disabled { opacity: .55; cursor: default; }
+input { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; width: 100%; margin: 4px 0 10px; }
+label { font-size: 13px; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; }
+tr.row { cursor: pointer; } tr.row:hover { background: var(--bg); }
+.pill { display: inline-block; min-width: 38px; text-align: center; color: #fff; border-radius: 999px; padding: 1px 8px; font-weight: 600; }
+.green { background: var(--green); } .amber { background: var(--amber); } .red { background: var(--red); }
+#check-result, #report-result { margin-top: 10px; }
+.links { display: flex; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Kavach</h1>
+    <span id="status"><span class="dot"></span><span id="status-text">Starting…</span></span>
+    <button id="pause" class="ghost" onclick="togglePause()">Pause protection</button>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Check a voice note or recording</h2>
+      <p class="muted">WhatsApp voice notes (.ogg, .opus, .m4a), .mp3 or .wav. Kavach checks the voice and what is said.</p>
+      <button id="check" onclick="checkFile()">Choose a file…</button>
+      <div id="check-result"></div>
+    </section>
+
+    <section class="card">
+      <h2>Report a scam</h2>
+      <p class="muted">Adds the number or UPI ID to the scam network, so linked callers are flagged.</p>
+      <label>Phone number</label><input id="rep-caller" placeholder="+91…">
+      <label>UPI ID (optional)</label><input id="rep-upi" placeholder="name@bank">
+      <label>What happened (optional)</label><input id="rep-note" placeholder="e.g. digital arrest call">
+      <button onclick="reportScam()">Report</button>
+      <div id="report-result"></div>
+    </section>
+
+    <section class="card wide">
+      <h2>Recent calls and checks</h2>
+      <table>
+        <thead><tr><th>When</th><th>Source</th><th>Caller</th><th>Risk</th><th>Verdict</th></tr></thead>
+        <tbody id="reports"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card wide">
+      <h2>Scam network</h2>
+      <div class="links">
+        <button class="ghost" onclick="pywebview.api.open_ring_map()">Open the scam-ring map</button>
+        <button class="ghost" onclick="pywebview.api.open_demo()">Open the demo scenarios</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let paused = false;
+
+async function loadReports() {
+  const rows = await pywebview.api.list_reports();
+  $("reports").innerHTML = rows.length ? rows.map(r => `
+    <tr class="row" onclick="pywebview.api.open_report('${esc(r.name)}')">
+      <td>${esc(r.started)}</td><td>${esc(r.source)}</td><td>${esc(r.caller || "–")}</td>
+      <td><span class="pill ${esc(r.level)}">${esc(r.risk)}</span></td><td>${esc(r.label)}</td>
+    </tr>`).join("") : `<tr><td colspan="5" class="muted">No calls yet.</td></tr>`;
+}
+
+async function checkFile() {
+  $("check").disabled = true;
+  $("check-result").innerHTML = '<span class="muted">Checking… (the first check loads speech-to-text)</span>';
+  try {
+    const r = await pywebview.api.check_file();
+    $("check-result").innerHTML = r.cancelled ? "" : r.error
+      ? `<span style="color:var(--red)">${esc(r.error)}</span>`
+      : `<span class="pill ${esc(r.level)}">${esc(r.risk)}</span> ${esc(r.label)} · <a href="#" onclick="pywebview.api.open_report('${esc(r.name)}')">open report</a>`;
+    loadReports();
+  } finally { $("check").disabled = false; }
+}
+
+async function reportScam() {
+  const r = await pywebview.api.report_scam($("rep-caller").value, $("rep-upi").value, $("rep-note").value);
+  $("report-result").innerHTML = r.error ? `<span style="color:var(--red)">${esc(r.error)}</span>` : esc(r.message);
+}
+
+async function togglePause() {
+  paused = !paused;
+  await pywebview.api.set_paused(paused);
+  $("pause").textContent = paused ? "Resume protection" : "Pause protection";
+}
+
+window.dashboard = {
+  status(text, on) { $("status-text").textContent = text; $("status").className = on ? "on" : ""; },
+  refresh: loadReports,
+};
+window.addEventListener("pywebviewready", async () => {
+  const s = await pywebview.api.get_state();
+  dashboard.status(s.status, s.protecting);
+  loadReports();
+});
+</script>
+</body>
+</html>

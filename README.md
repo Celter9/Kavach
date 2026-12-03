@@ -31,6 +31,14 @@ Scam transcripts and the scam network are synthetic.
 
 ## Usage
 
+**Desktop app:** double-click `Kavach.bat` (or run `python -m kavach.app`). A small always-on-top
+widget shows the live risk, reasons, advice and highlighted transcript during WhatsApp / Phone
+Link calls; its *Open* button shows the dashboard with past call reports, voice-note checks,
+scam reporting and the scam-ring map. Closing the dashboard hides it; closing the widget quits.
+The look is in `kavach/app/widget.html` and `kavach/app/dashboard.html` (colours at the top).
+
+**Command line:**
+
 ```bash
 python -m kavach guard --auto                 # protect WhatsApp / Phone Link calls automatically
 python -m kavach guard --caller +919812345678 # start now, with the caller's number known

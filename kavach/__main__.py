@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
 
 COLORS = {"green": "\033[92m", "amber": "\033[93m", "red": "\033[91m"}
 RESET = "\033[0m"
@@ -45,86 +43,51 @@ def cmd_analyze(args) -> None:
 
 
 def cmd_guard(args) -> None:
-    from kavach.desktop.calls import active_call_app
-    from kavach.desktop.capture import SR, LoopbackCapture, is_speech
-    from kavach.engine import KavachEngine, save_report
+    import threading
+    import time
+
+    from kavach.engine import KavachEngine
+    from kavach.fusion.fuse import Assessment
+    from kavach.guard import Guard
+
+    def on_event(e: dict) -> None:
+        kind = e["type"]
+        if kind == "waiting":
+            print("Waiting for a WhatsApp or Phone Link call...", flush=True)
+        elif kind == "call_started":
+            if e["app"] != "manual":
+                print(f"\n{e['app']} call detected - listening to the caller.")
+            if e["caller"]:
+                print(f"Caller: {e['caller']}")
+            print(f"Listening on: {e['device']}")
+        elif kind == "device_changed":
+            print(f"\nAudio device changed - now listening on: {e['device']}")
+        elif kind == "caller_found":
+            print(f"\nCaller: {e['caller']}")
+        elif kind == "update":
+            show(Assessment(**e["assessment"]), compact=True)
+        elif kind == "call_ended":
+            print("\n\nCall summary:")
+            show(Assessment(**e["report"]["assessment"]))
+            print(f"Report saved: {e['report_path']}")
+            if e["audio_path"]:
+                print(f"Audio saved: {e['audio_path']}")
 
     engine = KavachEngine(asr_size=args.asr)
+    guard = Guard(engine, on_event, auto=args.auto, caller=args.caller, text_every=args.text_every,
+                  save_audio=args.save_audio)
     print("Kavach is guarding this laptop's calls. Ctrl+C to stop.")
-    while True:
-        app = None
-        if args.auto:
-            print("Waiting for a WhatsApp or Phone Link call...", flush=True)
-            try:
-                while (app := active_call_app()) is None:
-                    time.sleep(1)
-            except KeyboardInterrupt:
-                print("Stopped.")
-                return
-            print(f"\n{app} call detected - listening to the caller.")
-        from kavach.desktop.caller_id import detect_caller
-
-        cap = LoopbackCapture().start()
-        session = engine.new_session(caller=args.caller or detect_caller(), app=app or "manual")
-        if session.caller:
-            print(f"Caller: {session.caller}")
-        text_index, last_text, quiet_since = 0, time.time(), None
-        # speech-to-text runs in the background so the voice check keeps its 2 s rhythm
-        asr_pool, asr_job = ThreadPoolExecutor(max_workers=1), None
-        audio_index, recorded = 0, []
-        device = cap.device_name
-        print(f"Listening on: {device}")
-        try:
-            while True:
-                time.sleep(2)
-                if cap.device_name != device:
-                    device = cap.device_name
-                    print(f"\nAudio device changed - now listening on: {device}")
-                if session.caller is None and (found := detect_caller()):
-                    session.caller = found
-                    print(f"\nCaller: {found}")
-                if args.save_audio:
-                    chunk, audio_index = cap.since(audio_index)
-                    recorded.append(chunk)
-                window = cap.last(4.0)
-                if len(window) >= SR and is_speech(window):
-                    session.add_audio(window)
-                if asr_job is not None and asr_job.done():
-                    session.add_transcript(asr_job.result()["text"])
-                    asr_job = None
-                if engine.asr and asr_job is None and time.time() - last_text >= args.text_every:
-                    chunk, text_index = cap.since(text_index)
-                    if is_speech(chunk):
-                        asr_job = asr_pool.submit(engine.asr.transcribe, chunk)
-                    last_text = time.time()
-                assessment, _ = session.assess()
-                show(assessment, compact=True)
-                if args.auto:
-                    quiet_since = None if active_call_app() else (quiet_since or time.time())
-                    if quiet_since and time.time() - quiet_since > 5:
-                        break
-        except KeyboardInterrupt:
-            pass
-        finally:
-            cap.stop()
-            # never block on a half-finished transcript: saving the report matters more
-            if asr_job is not None and asr_job.done():
-                session.add_transcript(asr_job.result()["text"])
-            asr_pool.shutdown(wait=False, cancel_futures=True)
-        rep = session.report()
-        print("\n\nCall summary:")
-        from kavach.fusion.fuse import Assessment
-        show(Assessment(**rep["assessment"]))
-        html = save_report(rep)
-        print(f"Report saved: {html}")
-        if args.save_audio and recorded:
-            import numpy as np
-            import soundfile as sf
-
-            sf.write(html.with_suffix(".wav"), np.concatenate(recorded), SR)
-            print(f"Audio saved: {html.with_suffix('.wav')}")
-        if not args.auto:
-            return
+    threading.Thread(target=guard.run, daemon=True).start()
+    # poll a flag with sleep: a Ctrl+C that interrupts Thread.join can make it return early
+    try:
+        while not guard.finished:
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        guard.stop()  # ends the current call cleanly, so its report is still saved
+        deadline = time.time() + 30
+        while not guard.finished and time.time() < deadline:
+            time.sleep(0.2)
+        print("Stopped.")
 
 
 def cmd_report(args) -> None:
@@ -146,10 +109,15 @@ def cmd_ring_map(_args) -> None:
 
 
 def cmd_apps(_args) -> None:
+    from kavach.desktop.caller_id import call_window_titles, detect_caller
     from kavach.desktop.calls import active_call_app, audio_apps
 
     print("Apps with audio sessions:", ", ".join(audio_apps()) or "none")
     print("Call in progress:", active_call_app() or "no")
+    # run this during a call to see what WhatsApp / Phone Link show, and whether a number can be read
+    for proc, title in call_window_titles():
+        print(f"Call-app window: {proc}: {title!r}")
+    print("Caller number found:", detect_caller() or "none")
 
 
 def main(argv: list[str] | None = None) -> None:
