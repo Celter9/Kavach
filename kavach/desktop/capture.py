@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import threading
+import warnings
 from collections import deque
 from contextlib import contextmanager
 
@@ -18,6 +19,9 @@ from scipy.signal import resample_poly
 # treats the already-initialised state as an error.
 import kavach.desktop.calls  # noqa: F401
 import soundcard as sc  # noqa: E402
+
+# a short gap in the loopback stream is harmless for 4 s windows; don't flood the console
+warnings.filterwarnings("ignore", message="data discontinuity in recording")
 
 SR = 16_000
 DEVICE_SR = 48_000

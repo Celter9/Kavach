@@ -12,13 +12,20 @@ class Transcriber:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = whisper.load_model(size, device=self.device)
 
-    def transcribe(self, audio16k: np.ndarray, language: str | None = None) -> dict:
-        """audio16k: mono float32 at 16 kHz. Returns {'text', 'language'}."""
+    def transcribe(self, audio16k: np.ndarray, language: str | None = None, task: str = "translate") -> dict:
+        """audio16k: mono float32 at 16 kHz. Returns {'text', 'language'}.
+
+        Default task is "translate" (to English): Whisper small misspells Hindi words in
+        Devanagari ("डिजिटल अरेस्ट" -> "दिजिटल आरेच्ट"), which hides them from the tactic
+        tagger, while its English translation keeps the meaning. On a real WhatsApp call
+        reading a digital-arrest script, scam score went from 0.02 to 1.00.
+        """
         if len(audio16k) < 16000 * 0.5:
             return {"text": "", "language": language}
         out = self.model.transcribe(
             audio16k.astype(np.float32),
             language=language,
+            task=task,
             fp16=self.device == "cuda",
             condition_on_previous_text=False,
             no_speech_threshold=0.6,

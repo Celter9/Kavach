@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 COLORS = {"green": "\033[92m", "amber": "\033[93m", "red": "\033[91m"}
 RESET = "\033[0m"
@@ -54,8 +55,12 @@ def cmd_guard(args) -> None:
         app = None
         if args.auto:
             print("Waiting for a WhatsApp or Phone Link call...", flush=True)
-            while (app := active_call_app()) is None:
-                time.sleep(1)
+            try:
+                while (app := active_call_app()) is None:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                print("Stopped.")
+                return
             print(f"\n{app} call detected - listening to the caller.")
         from kavach.desktop.caller_id import detect_caller
 
@@ -64,6 +69,9 @@ def cmd_guard(args) -> None:
         if session.caller:
             print(f"Caller: {session.caller}")
         text_index, last_text, quiet_since = 0, time.time(), None
+        # speech-to-text runs in the background so the voice check keeps its 2 s rhythm
+        asr_pool, asr_job = ThreadPoolExecutor(max_workers=1), None
+        audio_index, recorded = 0, []
         device = cap.device_name
         print(f"Listening on: {device}")
         try:
@@ -75,13 +83,19 @@ def cmd_guard(args) -> None:
                 if session.caller is None and (found := detect_caller()):
                     session.caller = found
                     print(f"\nCaller: {found}")
+                if args.save_audio:
+                    chunk, audio_index = cap.since(audio_index)
+                    recorded.append(chunk)
                 window = cap.last(4.0)
                 if len(window) >= SR and is_speech(window):
                     session.add_audio(window)
-                if engine.asr and time.time() - last_text >= args.text_every:
+                if asr_job is not None and asr_job.done():
+                    session.add_transcript(asr_job.result()["text"])
+                    asr_job = None
+                if engine.asr and asr_job is None and time.time() - last_text >= args.text_every:
                     chunk, text_index = cap.since(text_index)
                     if is_speech(chunk):
-                        session.add_transcript(engine.asr.transcribe(chunk)["text"])
+                        asr_job = asr_pool.submit(engine.asr.transcribe, chunk)
                     last_text = time.time()
                 assessment, _ = session.assess()
                 show(assessment, compact=True)
@@ -93,11 +107,22 @@ def cmd_guard(args) -> None:
             pass
         finally:
             cap.stop()
+            # never block on a half-finished transcript: saving the report matters more
+            if asr_job is not None and asr_job.done():
+                session.add_transcript(asr_job.result()["text"])
+            asr_pool.shutdown(wait=False, cancel_futures=True)
         rep = session.report()
         print("\n\nCall summary:")
         from kavach.fusion.fuse import Assessment
         show(Assessment(**rep["assessment"]))
-        print(f"Report saved: {save_report(rep)}")
+        html = save_report(rep)
+        print(f"Report saved: {html}")
+        if args.save_audio and recorded:
+            import numpy as np
+            import soundfile as sf
+
+            sf.write(html.with_suffix(".wav"), np.concatenate(recorded), SR)
+            print(f"Audio saved: {html.with_suffix('.wav')}")
         if not args.auto:
             return
 
@@ -145,6 +170,7 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--caller")
     g.add_argument("--asr", default="small")
     g.add_argument("--text-every", type=float, default=6.0, help="seconds between transcript updates")
+    g.add_argument("--save-audio", action="store_true", help="also save the captured caller audio (for testing)")
     g.set_defaults(func=cmd_guard)
 
     r = sub.add_parser("report-scam", help="add a scam number / UPI ID to the network")
