@@ -11,4 +11,5 @@ python-louvain>=0.16
 soundcard>=0.4
 pycaw>=20240210
 requests>=2.31
+silero-vad>=6.0
 pytest>=8.0

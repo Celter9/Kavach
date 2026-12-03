@@ -25,6 +25,7 @@ from kavach.network.analysis import ScamNetwork, _read_csv
 from kavach.scam_text.tactics import TacticTagger
 from kavach.voice.dataset import fit_length
 from kavach.voice.models import build
+from kavach.voice.vad import is_voice
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "models"
@@ -32,7 +33,12 @@ REPORTS = ROOT / "reports"
 USER_REPORTS = ROOT / "data" / "user_reports.csv"
 SR = 16_000
 WINDOW_S, HOP_S = 4.0, 2.0
-VOICE_MODELS = ["cnn_phone", "student_kd", "cnn_phone_noagc"]  # first one found is used
+VOICE_MODELS = ["cnn_phone", "student_kd", "cnn_phone_noagc"]  # our own models; first one found is used
+# Fake-voice score needed (mean of the last 5 speech windows) before the voice counts as evidence.
+# eliya: 90% of simulated fake calls warned and 0% of updates on 5 real recordings (podcast, vlog,
+# 3 WhatsApp calls); cnn_phone needs 0.7 for 88% and still warned 26-59% on the podcast and calls.
+VOICE_THRESHOLDS = {"eliya_xlsr_wild": 0.6}
+DEFAULT_VOICE_THRESHOLD = 0.7
 
 UPI_RE = re.compile(r"\b[a-z0-9._-]{2,}@[a-z]{2,}\b", re.I)
 PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b")
@@ -58,13 +64,21 @@ def normalise_phone(text: str) -> str:
 
 class VoiceDetector:
     def __init__(self, name: str | None = None, device: str | None = None):
+        from kavach.voice import eliya
+
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        if name == "eliya_xlsr_wild" or (name is None and eliya.available()):
+            self._eliya = eliya.EliyaDetector(self.device)
+            self.name, self.score = self._eliya.name, self._eliya.score
+            self.threshold = VOICE_THRESHOLDS[self.name]
+            return
         candidates = [name] if name else VOICE_MODELS
         found = next((n for n in candidates if (MODELS / f"{n}.pt").exists()), None)
         if found is None:
             raise FileNotFoundError(f"no trained voice model in {MODELS} (looked for {candidates})")
         meta = json.loads((MODELS / f"results_{found}.json").read_text())
         self.name = found
+        self.threshold = VOICE_THRESHOLDS.get(found, DEFAULT_VOICE_THRESHOLD)
         self.model = build(meta["model"]).to(self.device).eval()
         self.model.load_state_dict(torch.load(MODELS / f"{found}.pt", map_location=self.device))
 
@@ -87,7 +101,8 @@ class CallSession:
         self.timeline: list[dict] = []
 
     def add_audio(self, window: np.ndarray, at_s: float | None = None) -> float | None:
-        if self.engine.voice is None:
+        """Score one window; windows that are mostly not speech are skipped (returns None)."""
+        if self.engine.voice is None or not is_voice(window):
             return None
         p = self.engine.voice.score(window)
         self.voice_scores.append(p)
@@ -107,6 +122,7 @@ class CallSession:
         net, net_reason = self.engine.network_check(self.caller, " ".join(self.transcript))
         assessment = fuse(
             voice=voice,
+            voice_min=self.engine.voice.threshold if self.engine.voice else None,
             text=text_info["scam_score"] if text_info else None,
             network=net if net > 0 else None,
             tactics=text_info["tactics"] if text_info else None,

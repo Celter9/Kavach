@@ -4,12 +4,17 @@ There is no dataset of real calls labelled on all three signals, so fusion is a
 transparent rule ("noisy-OR"): each signal is an independent piece of evidence,
 and the risk is the chance that at least one of them is right. Each weight caps
 how far a single signal can push the score on its own.
+
+The voice detector is trained on ASVspoof studio speech and scores some real-world voices
+(e.g. a Hindi podcast) as fake, so the voice counts only when it is clearly synthetic
+(VOICE_MIN) and on its own it can raise at most a "Suspicious" warning, never "High risk".
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-WEIGHTS = {"voice": 0.85, "text": 0.9, "network": 0.8}
+WEIGHTS = {"voice": 0.65, "text": 0.9, "network": 0.8}
+VOICE_MIN = 0.7  # default; each voice model sets its own (see engine.VOICE_THRESHOLDS)
 LEVELS = [(70, "red", "High risk"), (40, "amber", "Suspicious"), (0, "green", "No warning signs")]
 
 TACTIC_LABELS = {
@@ -42,18 +47,20 @@ class Assessment:
 
 
 def fuse(voice: float | None = None, text: float | None = None, network: float | None = None,
-         tactics: dict[str, float] | None = None, network_reason: str | None = None) -> Assessment:
+         tactics: dict[str, float] | None = None, network_reason: str | None = None,
+         voice_min: float | None = None) -> Assessment:
     """Each signal is a 0-1 probability; None means not available yet."""
+    voice_min = VOICE_MIN if voice_min is None else voice_min
     signals = {"voice": voice, "text": text, "network": network}
     not_scam = 1.0
     for name, p in signals.items():
-        if p is not None:
+        if p is not None and not (name == "voice" and p < voice_min):
             not_scam *= 1 - WEIGHTS[name] * p
     risk = round(100 * (1 - not_scam))
     level, label = next((lvl, lab) for threshold, lvl, lab in LEVELS if risk >= threshold)
 
     reasons, advice = [], []
-    if voice is not None and voice >= 0.5:
+    if voice is not None and voice >= voice_min:
         reasons.append(f"Voice sounds AI-generated ({voice:.0%} likely)")
         advice.append(ADVICE["voice"])
     tactics = tactics or {}

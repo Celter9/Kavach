@@ -17,5 +17,10 @@ def test_single_moderate_signal_is_not_red():
     assert fuse(voice=0.55).level != "red"
 
 
+def test_voice_alone_is_at_most_suspicious():
+    assert fuse(voice=1.0).level == "amber"
+    assert fuse(voice=0.65).level == "green" and not fuse(voice=0.65).reasons
+
+
 def test_more_evidence_never_lowers_risk():
     assert fuse(voice=0.6, text=0.6).risk >= fuse(voice=0.6).risk

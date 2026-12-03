@@ -83,3 +83,9 @@ venv\Scripts\activate
 pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu126
 pip install -r requirements.txt
 ```
+
+The default fake-voice model is the pretrained
+[eliya/forensics_0.3B_xlsr_wild_deepfake_classifier](https://huggingface.co/eliya/forensics_0.3B_xlsr_wild_deepfake_classifier)
+(CC-BY-NC-4.0, non-commercial). Put `model.py`, `config.json` and `checkpoint_epoch_4.safetensors`
+(1.26 GB) from that repo in `models/eliya_xlsr_wild/`. Without it Kavach falls back to its own
+`cnn_phone` model, which is fast but flags some real Indian voices as fake.
