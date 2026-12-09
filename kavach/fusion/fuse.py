@@ -52,16 +52,21 @@ def fuse(voice: float | None = None, text: float | None = None, network: float |
     """Each signal is a 0-1 probability; None means not available yet."""
     voice_min = VOICE_MIN if voice_min is None else voice_min
     signals = {"voice": voice, "text": text, "network": network}
+    evidence = dict(signals)
+    if voice is not None:
+        # models differ in where "fake" starts (0.25 to 0.7), so the voice's evidence is rescaled:
+        # below the model's threshold none; at it 0.65 (just "Suspicious"); rising to 1.0
+        evidence["voice"] = (0.65 + 0.35 * (voice - voice_min) / (1 - voice_min)) if voice >= voice_min else None
     not_scam = 1.0
-    for name, p in signals.items():
-        if p is not None and not (name == "voice" and p < voice_min):
+    for name, p in evidence.items():
+        if p is not None:
             not_scam *= 1 - WEIGHTS[name] * p
     risk = round(100 * (1 - not_scam))
     level, label = next((lvl, lab) for threshold, lvl, lab in LEVELS if risk >= threshold)
 
     reasons, advice = [], []
     if voice is not None and voice >= voice_min:
-        reasons.append(f"Voice sounds AI-generated ({voice:.0%} likely)")
+        reasons.append("Voice sounds AI-generated")
         advice.append(ADVICE["voice"])
     tactics = tactics or {}
     if text is not None and text >= 0.5 and tactics:

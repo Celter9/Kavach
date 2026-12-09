@@ -39,8 +39,7 @@ def scenarios(ring_number: str) -> list[dict]:
          "transcript": "Main Mumbai police se inspector Sharma bol raha hoon. Aapke Aadhaar se ek illegal parcel "
                        "pakda gaya hai. Aap digital arrest mein ho, call cut mat karna aur kisi ko mat batana."},
         {"title": "Cloned voice making small talk", "fake": True, "caller": None,
-         "expect": "Voice alone can raise at most 'Suspicious'; with no scam words, older (2019) clones "
-                   "like this one can be missed - a known limit",
+         "expect": "Warning from the voice alone (at most 'Suspicious' without scam words)",
          "transcript": "Hi, how are you? Are you coming for cricket tomorrow evening?"},
     ]
 

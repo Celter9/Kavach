@@ -22,5 +22,11 @@ def test_voice_alone_is_at_most_suspicious():
     assert fuse(voice=0.65).level == "green" and not fuse(voice=0.65).reasons
 
 
+def test_crossing_a_low_model_threshold_still_warns():
+    assert fuse(voice=0.24, voice_min=0.25).level == "green"
+    assert fuse(voice=0.25, voice_min=0.25).level == "amber"
+    assert fuse(voice=1.0, voice_min=0.25).level == "amber"
+
+
 def test_more_evidence_never_lowers_risk():
     assert fuse(voice=0.6, text=0.6).risk >= fuse(voice=0.6).risk

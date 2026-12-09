@@ -33,12 +33,17 @@ REPORTS = ROOT / "reports"
 USER_REPORTS = ROOT / "data" / "user_reports.csv"
 SR = 16_000
 WINDOW_S, HOP_S = 4.0, 2.0
+PRETRAINED_VOICE_MODELS = ["eliya_wavlm_base", "eliya_xlsr_wild"]  # preferred when downloaded (voice/eliya.py)
 VOICE_MODELS = ["cnn_phone", "student_kd", "cnn_phone_noagc"]  # our own models; first one found is used
-# Fake-voice score needed (mean of the last 5 speech windows) before the voice counts as evidence.
-# eliya: 90% of simulated fake calls warned and 0% of updates on 5 real recordings (podcast, vlog,
-# 3 WhatsApp calls); cnn_phone needs 0.7 for 88% and still warned 26-59% on the podcast and calls.
-VOICE_THRESHOLDS = {"eliya_xlsr_wild": 0.6}
-DEFAULT_VOICE_THRESHOLD = 0.7
+# How the voice score is summarised during a call, and the score needed before it counts as evidence.
+# "last5" = mean of the last 5 speech windows; "call" = mean of all speech windows so far (at least
+# MIN_CALL_WINDOWS). eliya_wavlm_base, call mean >= 0.25: two ElevenLabs v3 recordings warned during
+# the call, 0% of updates on 5 real recordings (podcast, vlog, 3 WhatsApp calls). eliya_xlsr_wild could
+# not separate ElevenLabs v3 from the real vlog at any threshold. cnn_phone needs 0.7 for 88% of
+# simulated fake calls and still warned 26-59% of the time on the podcast and calls.
+VOICE_RULES = {"eliya_wavlm_base": ("call", 0.25), "eliya_xlsr_wild": ("last5", 0.6)}
+DEFAULT_VOICE_RULE = ("last5", 0.7)
+MIN_CALL_WINDOWS = 4  # about 8-10 s of speech before a call-average voice score is used
 
 UPI_RE = re.compile(r"\b[a-z0-9._-]{2,}@[a-z]{2,}\b", re.I)
 PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b")
@@ -82,10 +87,13 @@ class VoiceDetector:
         from kavach.voice import eliya
 
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-        if name == "eliya_xlsr_wild" or (name is None and eliya.available()):
-            self._eliya = eliya.EliyaDetector(self.device)
+        pretrained = name if name in eliya.VARIANTS else None
+        if name is None:
+            pretrained = next((n for n in PRETRAINED_VOICE_MODELS if eliya.available(n)), None)
+        if pretrained:
+            self._eliya = eliya.EliyaDetector(pretrained, self.device)
             self.name, self.score = self._eliya.name, self._eliya.score
-            self.threshold = VOICE_THRESHOLDS[self.name]
+            self.aggregate, self.threshold = VOICE_RULES.get(self.name, DEFAULT_VOICE_RULE)
             return
         candidates = [name] if name else VOICE_MODELS
         found = next((n for n in candidates if (MODELS / f"{n}.pt").exists()), None)
@@ -93,7 +101,7 @@ class VoiceDetector:
             raise FileNotFoundError(f"no trained voice model in {MODELS} (looked for {candidates})")
         meta = json.loads((MODELS / f"results_{found}.json").read_text())
         self.name = found
-        self.threshold = VOICE_THRESHOLDS.get(found, DEFAULT_VOICE_THRESHOLD)
+        self.aggregate, self.threshold = VOICE_RULES.get(found, DEFAULT_VOICE_RULE)
         self.model = build(meta["model"]).to(self.device).eval()
         self.model.load_state_dict(torch.load(MODELS / f"{found}.pt", map_location=self.device))
 
@@ -114,6 +122,7 @@ class CallSession:
         self.voice_windows: list[dict] = []  # when in the call each window was heard, and its score
         self.transcript: list[str] = []
         self.timeline: list[dict] = []
+        self.whole_clip = False  # set for a finished recording rather than a live call
 
     def add_audio(self, window: np.ndarray, at_s: float | None = None) -> float | None:
         """Score one window; windows that are mostly not speech are skipped (returns None)."""
@@ -130,9 +139,19 @@ class CallSession:
         if text:
             self.transcript.append(text)
 
+    def voice_summary(self) -> float | None:
+        """The voice score fusion sees, summarised as the voice model's rule says (VOICE_RULES)."""
+        scores = self.voice_scores
+        if not scores:
+            return None
+        if self.whole_clip:  # a finished recording: the average over the whole clip
+            return float(np.mean(scores))
+        if self.engine.voice.aggregate == "call":
+            return float(np.mean(scores)) if len(scores) >= MIN_CALL_WINDOWS else None
+        return float(np.mean(scores[-5:]))  # last five windows: steady, reacts within ~10 s
+
     def assess(self) -> tuple[Assessment, dict]:
-        # mean of the last five windows: steady, but reacts within ~10 s of audio
-        voice = float(np.mean(self.voice_scores[-5:])) if self.voice_scores else None
+        voice = self.voice_summary()
         text_info = self.engine.analyze_text(" ".join(self.transcript)) if self.transcript else None
         net, net_reason = self.engine.network_check(self.caller, " ".join(self.transcript))
         assessment = fuse(
@@ -222,9 +241,7 @@ class KavachEngine:
         if transcript is None and self.asr is not None:
             transcript = self.asr.transcribe(audio)["text"]
         session.add_transcript(transcript or "")
-        # for a finished recording, use the average over the whole clip rather than the last windows
-        if session.voice_scores:
-            session.voice_scores = [float(np.mean(session.voice_scores))]
+        session.whole_clip = True  # a finished recording: average over the whole clip
         rep = session.report()
         rep["duration_s"] = round(len(audio) / SR, 1)
         return rep

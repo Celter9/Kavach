@@ -93,7 +93,11 @@ pip install -r requirements.txt
 ```
 
 The default fake-voice model is the pretrained
-[eliya/forensics_0.3B_xlsr_wild_deepfake_classifier](https://huggingface.co/eliya/forensics_0.3B_xlsr_wild_deepfake_classifier)
-(CC-BY-NC-4.0, non-commercial). Put `model.py`, `config.json` and `checkpoint_epoch_4.safetensors`
-(1.26 GB) from that repo in `models/eliya_xlsr_wild/`. Without it Kavach falls back to its own
-`cnn_phone` model, which is fast but flags some real Indian voices as fake.
+[eliya/forensics_0.3B_base_deepfake_classifier](https://huggingface.co/eliya/forensics_0.3B_base_deepfake_classifier)
+(WavLM-large + AASIST, CC-BY-NC-4.0, non-commercial). Put `model.py`, `config.json` and
+`checkpoint_epoch_5.safetensors` (1.27 GB) from that repo in `models/eliya_wavlm_base/`. It is the
+only model we tested that warns on ElevenLabs v3 voices while keeping real voices (a Hindi podcast,
+a vlog, real WhatsApp calls) green. Fallbacks, in order: the same author's
+[xlsr_wild](https://huggingface.co/eliya/forensics_0.3B_xlsr_wild_deepfake_classifier) model in
+`models/eliya_xlsr_wild/` (misses ElevenLabs v3), then our own `cnn_phone` (flags some real Indian
+voices as fake).
