@@ -77,6 +77,9 @@ def build_tagger(cue_weight: float = 2.0):
     return make_pipeline(features, OneVsRestClassifier(LogisticRegression(max_iter=3000, class_weight="balanced")))
 
 
+WORD_CHAR = re.compile(r"[\wऀ-ॿ]")
+
+
 def cue_spans(text: str, tactics: list[str]) -> list[dict]:
     """Character spans of cue words for the given tactics, for transcript highlighting."""
     lowered = text.lower()
@@ -84,7 +87,13 @@ def cue_spans(text: str, tactics: list[str]) -> list[dict]:
     for tactic in tactics:
         for cue in CUES.get(tactic, []):
             for m in re.finditer(re.escape(cue.lower()), lowered):
-                found.append({"tactic": tactic, "start": m.start(), "end": m.end(), "text": text[m.start():m.end()]})
+                start, end = m.start(), m.end()
+                # widen to the whole word ("send" in "sending"); Devanagari vowel signs aren't \w
+                while start > 0 and WORD_CHAR.match(text[start - 1]):
+                    start -= 1
+                while end < len(text) and WORD_CHAR.match(text[end]):
+                    end += 1
+                found.append({"tactic": tactic, "start": start, "end": end, "text": text[start:end]})
     # keep the longest match where cues overlap ("blocked" over "block")
     found.sort(key=lambda s: (s["start"], -(s["end"] - s["start"])))
     spans, last_end = [], -1
